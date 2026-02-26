@@ -1,0 +1,2622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ember — PlayStation</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,700;1,400;1,500&family=Syne:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --night: #08090f;
+    --dusk: #12141f;
+    --dusk2: #1a1d2e;
+    --amber: #f5a623;
+    --amber-dim: rgba(245,166,35,0.12);
+    --amber-glow: rgba(245,166,35,0.35);
+    --gold: #ffd166;
+    --white: #eef1f7;
+    --grey: #7a8399;
+    --dim: rgba(238,241,247,0.4);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--night);
+    color: var(--white);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ===== SCREEN SYSTEM ===== */
+  .screen {
+    position: fixed;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.5s ease;
+  }
+  .screen.active {
+    opacity: 1;
+    pointer-events: all;
+  }
+
+  /* ===== NAV DOTS ===== */
+  .nav-dots {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    z-index: 9999;
+  }
+  .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .dot.active {
+    background: var(--amber);
+    width: 22px;
+    border-radius: 3px;
+    box-shadow: 0 0 8px var(--amber-glow);
+  }
+
+  /* ===========================
+     SCREEN 1 — PS5 LIBRARY +
+     EMBER CONTROL CENTRE PANEL
+  =========================== */
+  #screen-home {
+    background: #0a0a0f;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* PS5 top system bar */
+  .ps-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 32px;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    position: relative;
+    z-index: 100;
+    flex-shrink: 0;
+  }
+
+  .ps-wordmark {
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: 5px;
+    color: rgba(255,255,255,0.3);
+    text-transform: uppercase;
+  }
+
+  .ps-bar-icons {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .ps-icon {
+    font-size: 14px;
+    color: rgba(255,255,255,0.4);
+  }
+
+  .ps-clock {
+    font-family: 'Syne', monospace;
+    font-size: 13px;
+    color: rgba(255,255,255,0.4);
+    letter-spacing: 2px;
+    font-weight: 300;
+  }
+
+  /* ===== PS5 LIBRARY BACKGROUND ===== */
+  .ps5-library {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    justify-content: flex-start;
+    padding-bottom: 80px;
+  }
+
+  /* Ambient light behind games */
+  .ps5-library::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse at 30% 60%, rgba(30,80,200,0.08) 0%, transparent 50%),
+      radial-gradient(ellipse at 70% 30%, rgba(120,40,200,0.06) 0%, transparent 50%);
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* Section label */
+  .library-section-label {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: rgba(255,255,255,0.3);
+    text-transform: uppercase;
+    padding: 20px 32px 12px;
+    position: relative;
+    z-index: 5;
+  }
+
+  /* Game row — horizontal scrolling row like PS5 */
+  .game-row {
+    display: flex;
+    gap: 12px;
+    padding: 0 32px 20px;
+    position: relative;
+    z-index: 5;
+    overflow: hidden;
+  }
+
+  .game-card {
+    flex-shrink: 0;
+    width: clamp(110px, 28vw, 160px);
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+    transition: transform 0.2s, box-shadow 0.2s;
+    cursor: pointer;
+  }
+
+  .game-card:first-child {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 2px rgba(255,255,255,0.3), 0 20px 40px rgba(0,0,0,0.6);
+  }
+
+  .game-card-art {
+    width: 100%;
+    aspect-ratio: 2/3;
+    border-radius: 10px;
+    position: relative;
+    overflow: hidden;
+    background: #12121c;
+  }
+
+  .game-card-art img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 10px;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+    z-index: 1;
+  }
+  .game-card-art img.loaded { opacity: 1; }
+
+  .card-shimmer {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, #12121c 25%, #1e1e2a 50%, #12121c 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s ease-in-out infinite;
+    z-index: 0;
+  }
+  @keyframes shimmer {
+    0%   { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  /* Fallback gradients if RAWG fails */
+  .gc-eldenring   { background: linear-gradient(160deg, #1a0f00, #4a2800, #8b4513, #d4a017); }
+  .gc-cyberpunk   { background: linear-gradient(160deg, #000a1a, #001a3a, #0a2a5a, #ffd700); }
+  .gc-stardew     { background: linear-gradient(160deg, #1a3a1a, #2d6a2d, #4a9a4a, #c8e6c9); }
+  .gc-godofwar    { background: linear-gradient(160deg, #1a0000, #3a0000, #6a1010, #c0392b); }
+  .gc-rdr2        { background: linear-gradient(160deg, #0d0800, #2a1a08, #4a3010, #8b6914); }
+  .gc-disco       { background: linear-gradient(160deg, #0a0a1a, #1a1a3a, #2a2a6a, #7b2fbe); }
+  .gc-journey     { background: linear-gradient(160deg, #1a1000, #3a2800, #c4a35a, #f0d080); }
+  .gc-tlou        { background: linear-gradient(160deg, #0a1a0a, #1a3a1a, #2a4a2a, #8b4513); }
+  .gc-spiderman   { background: linear-gradient(160deg, #1a0010, #3a0020, #c00030, #003080); }
+  .gc-hollow      { background: linear-gradient(160deg, #050508, #0f0f18, #1a1a30, #4a3a6a); }
+
+  .game-card-title {
+    position: absolute;
+    bottom: 0;
+    left: 0; right: 0;
+    padding: 20px 8px 8px;
+    background: linear-gradient(to top, rgba(0,0,0,0.9), transparent);
+    font-family: 'Syne', sans-serif;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    color: rgba(255,255,255,0.8);
+    text-transform: uppercase;
+  }
+
+  .game-card-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    background: rgba(245,166,35,0.9);
+    color: #000;
+    font-size: 7px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    padding: 2px 5px;
+    border-radius: 3px;
+    text-transform: uppercase;
+  }
+
+  /* Second row — dimmer, recent games */
+  .game-row-2 {
+    display: flex;
+    gap: 12px;
+    padding: 0 32px 20px;
+    position: relative;
+    z-index: 5;
+    overflow: hidden;
+    opacity: 0.5;
+  }
+
+  .game-card-sm {
+    flex-shrink: 0;
+    width: 100px;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .game-card-sm .game-card-art {
+    aspect-ratio: 1/1;
+    border-radius: 8px;
+  }
+
+  /* ===== PS5 CONTROL CENTRE OVERLAY ===== */
+  /* Dim layer behind panel */
+  .cc-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0);
+    z-index: 20;
+    transition: background 0.5s ease;
+    pointer-events: none;
+  }
+
+  .cc-overlay.active {
+    background: rgba(0,0,0,0.5);
+    pointer-events: all;
+  }
+
+  /* The panel itself — slides in from right */
+  .cc-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 380px;
+    background: rgba(14,14,22,0.96);
+    backdrop-filter: blur(40px);
+    border-left: 1px solid rgba(255,255,255,0.08);
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    transform: translateX(100%);
+    transition: transform 0.45s cubic-bezier(0.32, 0.72, 0, 1);
+    box-shadow: -20px 0 60px rgba(0,0,0,0.5);
+  }
+
+  .cc-panel.open {
+    transform: translateX(0);
+  }
+
+  /* Panel top bar */
+  .cc-panel-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .cc-panel-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .cc-panel-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: rgba(245,166,35,0.15);
+    border: 1px solid rgba(245,166,35,0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+  }
+
+  .cc-panel-name {
+    font-family: 'Playfair Display', serif;
+    font-size: 18px;
+    font-style: italic;
+    color: var(--amber);
+    letter-spacing: 1px;
+  }
+
+  .cc-close {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: rgba(255,255,255,0.4);
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+  }
+
+  .cc-close:hover {
+    background: rgba(255,255,255,0.12);
+    color: var(--white);
+  }
+
+  /* Streak inside panel */
+  .cc-streak {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 24px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    background: rgba(245,166,35,0.04);
+  }
+
+  .cc-streak-flame { font-size: 14px; animation: flamePulse 1.5s ease-in-out infinite; }
+
+  @keyframes flamePulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.2); }
+  }
+
+  .cc-streak-text {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--amber);
+    letter-spacing: 2px;
+    flex: 1;
+  }
+
+  .cc-streak-dots {
+    display: flex;
+    gap: 4px;
+  }
+
+  .streak-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: rgba(245,166,35,0.2);
+    border: 1px solid rgba(245,166,35,0.3);
+    transition: all 0.4s;
+  }
+
+  .streak-dot.filled {
+    background: var(--amber);
+    box-shadow: 0 0 6px rgba(245,166,35,0.6);
+    border-color: var(--amber);
+  }
+
+  .streak-dot.today {
+    background: var(--amber);
+    box-shadow: 0 0 10px rgba(245,166,35,0.9);
+    border-color: #ffd166;
+    animation: todayPulse 2s ease-in-out infinite;
+  }
+
+  @keyframes todayPulse {
+    0%, 100% { box-shadow: 0 0 6px rgba(245,166,35,0.6); }
+    50% { box-shadow: 0 0 16px rgba(245,166,35,1), 0 0 32px rgba(245,166,35,0.4); }
+  }
+
+  /* Panel body — questions live here */
+  .cc-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 24px;
+    overflow-y: auto;
+  }
+
+  .cc-question-label {
+    font-family: 'Syne', sans-serif;
+    font-size: 9px;
+    letter-spacing: 4px;
+    color: var(--amber);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .cc-question-text {
+    font-family: 'Playfair Display', serif;
+    font-size: 18px;
+    font-style: italic;
+    color: var(--white);
+    margin-bottom: 16px;
+    line-height: 1.4;
+  }
+
+  .cc-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 24px;
+  }
+
+  .cc-option {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px;
+    padding: 12px 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .cc-option:hover {
+    background: rgba(245,166,35,0.08);
+    border-color: rgba(245,166,35,0.3);
+  }
+
+  .cc-option.selected {
+    background: rgba(245,166,35,0.1);
+    border-color: var(--amber);
+  }
+
+  .cc-option-icon {
+    font-size: 18px;
+    width: 28px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+
+  .cc-option-label {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    color: rgba(255,255,255,0.8);
+    letter-spacing: 0.3px;
+  }
+
+  .cc-option-sub {
+    font-size: 11px;
+    color: var(--grey);
+    margin-top: 1px;
+  }
+
+  /* Progress dots inside panel */
+  .cc-progress {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 20px;
+  }
+
+  .cc-prog-dot {
+    height: 3px;
+    flex: 1;
+    border-radius: 2px;
+    background: rgba(255,255,255,0.1);
+    transition: background 0.3s;
+  }
+
+  .cc-prog-dot.active { background: var(--amber); }
+  .cc-prog-dot.done { background: rgba(245,166,35,0.4); }
+
+  /* Hold PS button hint at bottom of library */
+  .ps-button-hint {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(0,0,0,0.6);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 24px;
+    padding: 10px 20px;
+    z-index: 10;
+    animation: hintPulse 3s ease-in-out infinite;
+  }
+
+  @keyframes hintPulse {
+    0%, 100% { opacity: 0.7; }
+    50% { opacity: 1; }
+  }
+
+  .ps-btn-icon {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+  }
+
+  .ps-btn-text {
+    font-family: 'Syne', sans-serif;
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: rgba(255,255,255,0.5);
+    text-transform: uppercase;
+  }
+
+  .ps-btn-ember {
+    font-family: 'Playfair Display', serif;
+    font-size: 11px;
+    font-style: italic;
+    color: var(--amber);
+    letter-spacing: 1px;
+  }
+
+  /* Ember btn inside panel — for opening it */
+  .ember-btn {
+    display: none;
+  }
+
+  /* ===========================
+     SCREEN 2 — THREE QUESTIONS
+  =========================== */
+  #screen-questions {
+    background: var(--night);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 20px;
+  }
+
+  .question-container {
+    width: 100%;
+    max-width: 620px;
+  }
+
+  .q-header {
+    margin-bottom: 40px;
+    text-align: center;
+  }
+
+  .q-step {
+    font-family: 'Syne', monospace;
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: var(--amber);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    font-weight: 400;
+  }
+
+  .q-text {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(24px, 4vw, 36px);
+    font-weight: 400;
+    color: var(--white);
+    line-height: 1.3;
+  }
+
+  /* Question panels — slide in/out */
+  .q-panel {
+    display: none;
+    animation: slideIn 0.4s ease forwards;
+  }
+
+  .q-panel.visible { display: block; }
+
+  @keyframes slideIn {
+    from { transform: translateX(30px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+
+  /* Option cards */
+  .options-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-top: 28px;
+  }
+
+  .option-card {
+    background: var(--dusk);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 12px;
+    padding: 24px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .option-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--amber-dim);
+    opacity: 0;
+    transition: opacity 0.2s;
+    border-radius: 12px;
+  }
+
+  .option-card:hover::before { opacity: 1; }
+  .option-card:hover {
+    border-color: rgba(245,166,35,0.3);
+    transform: translateY(-2px);
+  }
+
+  .option-card.selected {
+    border-color: var(--amber);
+    box-shadow: 0 0 20px var(--amber-dim);
+  }
+
+  .option-card.selected::before { opacity: 1; }
+
+  .option-icon {
+    font-size: 28px;
+    margin-bottom: 12px;
+    display: block;
+  }
+
+  .option-label {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--white);
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+  }
+
+  .option-sub {
+    font-size: 11px;
+    color: var(--grey);
+    font-weight: 300;
+    line-height: 1.5;
+  }
+
+  .option-check {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--amber);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: var(--night);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .option-card.selected .option-check { opacity: 1; }
+
+  /* Progress bar */
+  .q-progress {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 32px;
+    justify-content: center;
+  }
+
+  .q-prog-dot {
+    width: 24px;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(255,255,255,0.1);
+    transition: all 0.3s;
+  }
+
+  .q-prog-dot.done { background: var(--amber); }
+  .q-prog-dot.active {
+    background: var(--amber);
+    width: 40px;
+    box-shadow: 0 0 8px var(--amber-glow);
+  }
+
+  /* ===========================
+     SCREEN 3 — THE ANSWER
+  =========================== */
+  #screen-answer {
+    display: flex;
+    flex-direction: column;
+    transition: background 1s ease;
+  }
+
+  .answer-bg {
+    position: absolute;
+    inset: 0;
+    transition: background 1.5s ease;
+    z-index: 0;
+  }
+
+  /* Particle canvas — sits above bg, below content */
+  #particle-canvas {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 1s ease;
+  }
+
+  #particle-canvas.visible { opacity: 1; }
+
+  /* Scanline overlay for cyberpunk/sci-fi games */
+  .scanlines {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    opacity: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    transition: opacity 0.8s ease;
+  }
+
+  .scanlines.visible { opacity: 1; }
+
+  /* Vignette — always present */
+  .answer-vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.6) 100%);
+  }
+
+  /* ===== GAME TITLE ANIMATIONS ===== */
+
+  /* Default — fade up */
+  @keyframes titleFadeUp {
+    from { transform: translateY(20px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+
+  /* Glitch — cyberpunk */
+  @keyframes glitchIn {
+    0% { opacity: 0; transform: translateX(-4px) skewX(-2deg); clip-path: inset(40% 0 50% 0); }
+    20% { opacity: 1; transform: translateX(4px) skewX(1deg); clip-path: inset(10% 0 80% 0); }
+    40% { transform: translateX(-2px); clip-path: inset(60% 0 20% 0); }
+    60% { transform: translateX(0); clip-path: inset(0% 0 0% 0); }
+    80% { opacity: 1; }
+    100% { opacity: 1; transform: translateX(0) skewX(0); clip-path: inset(0% 0 0% 0); }
+  }
+
+  /* Carved — God of War, Dark Souls */
+  @keyframes carveIn {
+    0% { opacity: 0; letter-spacing: 20px; filter: blur(8px); }
+    60% { opacity: 0.8; letter-spacing: 4px; filter: blur(1px); }
+    100% { opacity: 1; letter-spacing: -1px; filter: blur(0); }
+  }
+
+  /* Float — calm, nature games */
+  @keyframes floatIn {
+    0% { opacity: 0; transform: translateY(30px) scale(0.95); }
+    60% { opacity: 1; transform: translateY(-4px) scale(1.01); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* Flicker — horror, mystery */
+  @keyframes flickerIn {
+    0%, 20%, 40% { opacity: 0; }
+    10%, 30% { opacity: 0.7; }
+    50% { opacity: 0.3; }
+    60%, 80%, 100% { opacity: 1; }
+  }
+
+  /* Neon glow pulse after reveal */
+  @keyframes neonPulse {
+    0%, 100% { text-shadow: 0 0 10px currentColor, 0 0 30px currentColor; }
+    50% { text-shadow: 0 0 5px currentColor, 0 0 15px currentColor; }
+  }
+
+  .answer-content {
+    position: relative;
+    z-index: 10;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 60px 80px;
+    max-width: 760px;
+  }
+
+  .answer-eyebrow {
+    font-size: 11px;
+    letter-spacing: 5px;
+    color: rgba(255,255,255,0.5);
+    text-transform: uppercase;
+    margin-bottom: 24px;
+    font-weight: 400;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.3s forwards;
+  }
+
+  .answer-game {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(40px, 7vw, 72px);
+    font-weight: 500;
+    color: var(--white);
+    line-height: 1.1;
+    letter-spacing: -1px;
+    margin-bottom: 24px;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.5s forwards;
+  }
+
+  .answer-reason {
+    font-size: clamp(16px, 2.5vw, 22px);
+    color: rgba(255,255,255,0.75);
+    font-weight: 300;
+    line-height: 1.6;
+    max-width: 480px;
+    margin-bottom: 48px;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.8s forwards;
+    border-left: 2px solid var(--amber);
+    padding-left: 20px;
+  }
+
+  .answer-actions {
+    display: flex;
+    gap: 14px;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 1.1s forwards;
+  }
+
+  .btn-launch {
+    background: var(--amber);
+    color: var(--night);
+    border: none;
+    border-radius: 8px;
+    padding: 16px 32px;
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .btn-launch:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 30px rgba(245,166,35,0.4);
+  }
+
+  .btn-alt {
+    background: transparent;
+    color: rgba(255,255,255,0.5);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 8px;
+    padding: 16px 24px;
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 400;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.5px;
+  }
+
+  .btn-alt:hover {
+    color: var(--white);
+    border-color: rgba(255,255,255,0.3);
+  }
+
+  /* Right side — game cover image */
+  .answer-art {
+    position: absolute;
+    right: 80px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: clamp(180px, 22vw, 280px);
+    aspect-ratio: 3/4;
+    opacity: 0;
+    animation: fadeIn 1s ease 0.6s forwards;
+    z-index: 10;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.08);
+  }
+
+  .answer-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .answer-art-fallback {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 64px;
+    background: var(--dusk2);
+  }
+
+  .answer-art-loader {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, var(--dusk) 0%, var(--dusk2) 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .loader-ring {
+    width: 32px;
+    height: 32px;
+    border: 2px solid rgba(245,166,35,0.2);
+    border-top-color: var(--amber);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Answer screen top bar */
+  .answer-bar {
+    padding: 20px 80px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: relative;
+    z-index: 10;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .answer-logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+    font-size: 12px;
+    letter-spacing: 5px;
+    color: rgba(255,255,255,0.4);
+    text-transform: uppercase;
+  }
+
+  .answer-ember-badge {
+    font-family: 'Playfair Display', serif;
+    font-size: 14px;
+    font-style: italic;
+    color: var(--amber);
+    letter-spacing: 2px;
+  }
+
+  /* ===== PS5 LAUNCH SCREEN ===== */
+  #launch-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.8s ease;
+  }
+
+  #launch-screen.visible {
+    opacity: 1;
+    pointer-events: all;
+  }
+
+  .launch-bg {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    z-index: 0;
+  }
+
+  .launch-game-art {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    opacity: 0;
+    transition: opacity 1.5s ease;
+    background-size: cover;
+    background-position: center;
+    filter: brightness(0.35) saturate(1.2);
+  }
+
+  .launch-game-art.show { opacity: 1; }
+
+  .launch-vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background: radial-gradient(ellipse at center,
+      transparent 20%,
+      rgba(0,0,0,0.6) 70%,
+      rgba(0,0,0,0.95) 100%
+    );
+  }
+
+  .launch-content {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    text-align: center;
+  }
+
+  .launch-ps-mark {
+    font-family: 'Syne', sans-serif;
+    font-size: 10px;
+    letter-spacing: 8px;
+    color: rgba(255,255,255,0.25);
+    text-transform: uppercase;
+    margin-bottom: 48px;
+    animation: launchFadeIn 0.6s ease 0.3s both;
+  }
+
+  .launch-label {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    letter-spacing: 5px;
+    color: var(--amber);
+    text-transform: uppercase;
+    margin-bottom: 20px;
+    opacity: 0;
+    animation: launchFadeIn 0.6s ease 0.8s both;
+  }
+
+  .launch-game-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(40px, 8vw, 72px);
+    font-weight: 500;
+    color: #fff;
+    letter-spacing: -1px;
+    line-height: 1.1;
+    margin-bottom: 32px;
+    opacity: 0;
+    animation: launchSlideUp 0.8s ease 1s both;
+    text-shadow: 0 0 60px rgba(245,166,35,0.3);
+  }
+
+  /* PS5 style loading bar */
+  .launch-progress-wrap {
+    width: 280px;
+    margin-bottom: 20px;
+    opacity: 0;
+    animation: launchFadeIn 0.5s ease 1.4s both;
+  }
+
+  .launch-progress-track {
+    width: 100%;
+    height: 2px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 1px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+
+  .launch-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(to right, var(--amber), #fff);
+    border-radius: 1px;
+    transition: width 0.1s linear;
+    box-shadow: 0 0 8px rgba(245,166,35,0.6);
+  }
+
+  .launch-progress-text {
+    font-family: 'Syne', monospace;
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: rgba(255,255,255,0.3);
+    text-align: right;
+  }
+
+  /* PS5 controller prompt */
+  .launch-controller-hint {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+    opacity: 0;
+    animation: launchFadeIn 0.5s ease 2s both;
+  }
+
+  .launch-btn-circle {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: rgba(255,255,255,0.4);
+    animation: btnPulse 2s ease-in-out infinite;
+  }
+
+  @keyframes btnPulse {
+    0%,100% { border-color: rgba(255,255,255,0.3); }
+    50% { border-color: rgba(255,255,255,0.7); }
+  }
+
+  .launch-hint-text {
+    font-family: 'Syne', sans-serif;
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: rgba(255,255,255,0.25);
+    text-transform: uppercase;
+  }
+
+  /* Ember watermark bottom */
+  .launch-ember-mark {
+    position: absolute;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    z-index: 10;
+    opacity: 0;
+    animation: launchFadeIn 0.5s ease 1.8s both;
+  }
+
+  .launch-ember-icon {
+    font-size: 14px;
+    animation: flamePulse 2s ease-in-out infinite;
+  }
+
+  .launch-ember-text {
+    font-family: 'Playfair Display', serif;
+    font-size: 12px;
+    font-style: italic;
+    color: var(--amber);
+    letter-spacing: 2px;
+    opacity: 0.6;
+  }
+
+  @keyframes launchFadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  @keyframes launchSlideUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV DOTS -->
+<div class="nav-dots">
+  <div class="dot active" onclick="goTo(1)"></div>
+  <div class="dot" onclick="goTo(2)"></div>
+  <div class="dot" onclick="goTo(3)"></div>
+</div>
+
+<!-- ===== SCREEN 1 — PS5 LIBRARY + CONTROL CENTRE ===== -->
+<div id="screen-home" class="screen active">
+
+  <!-- PS5 System Bar -->
+  <div class="ps-bar">
+    <div class="ps-wordmark">PlayStation</div>
+    <div class="ps-bar-icons">
+      <span class="ps-icon">🔔</span>
+      <span class="ps-icon">👤</span>
+      <span class="ps-icon">🎮</span>
+    </div>
+    <div class="ps-clock" id="live-clock">10:14 PM</div>
+  </div>
+
+  <!-- PS5 Library -->
+  <div class="ps5-library">
+
+    <!-- Featured / Continue Playing row -->
+    <div class="library-section-label">Continue Playing</div>
+    <div class="game-row" id="main-game-row">
+      <div class="game-card">
+        <div class="game-card-art gc-eldenring" data-game="Elden Ring">
+          <div class="card-shimmer"></div>
+          <img alt="Elden Ring">
+          <div class="game-card-badge">94 days</div>
+          <div class="game-card-title">Elden Ring</div>
+        </div>
+      </div>
+      <div class="game-card">
+        <div class="game-card-art gc-cyberpunk" data-game="Cyberpunk 2077">
+          <div class="card-shimmer"></div>
+          <img alt="Cyberpunk 2077">
+          <div class="game-card-badge">61 days</div>
+          <div class="game-card-title">Cyberpunk 2077</div>
+        </div>
+      </div>
+      <div class="game-card">
+        <div class="game-card-art gc-stardew" data-game="Stardew Valley">
+          <div class="card-shimmer"></div>
+          <img alt="Stardew Valley">
+          <div class="game-card-title">Stardew Valley</div>
+        </div>
+      </div>
+      <div class="game-card">
+        <div class="game-card-art gc-godofwar" data-game="God of War">
+          <div class="card-shimmer"></div>
+          <img alt="God of War">
+          <div class="game-card-title">God of War</div>
+        </div>
+      </div>
+      <div class="game-card">
+        <div class="game-card-art gc-rdr2" data-game="Red Dead Redemption 2">
+          <div class="card-shimmer"></div>
+          <img alt="Red Dead Redemption 2">
+          <div class="game-card-badge">61 days</div>
+          <div class="game-card-title">Red Dead 2</div>
+        </div>
+      </div>
+      <div class="game-card">
+        <div class="game-card-art gc-disco" data-game="Disco Elysium">
+          <div class="card-shimmer"></div>
+          <img alt="Disco Elysium">
+          <div class="game-card-title">Disco Elysium</div>
+        </div>
+      </div>
+      <div class="game-card">
+        <div class="game-card-art gc-journey" data-game="Journey 2012">
+          <div class="card-shimmer"></div>
+          <img alt="Journey">
+          <div class="game-card-title">Journey</div>
+        </div>
+      </div>
+      <div class="game-card">
+        <div class="game-card-art gc-tlou" data-game="The Last of Us Part I">
+          <div class="card-shimmer"></div>
+          <img alt="The Last of Us">
+          <div class="game-card-title">The Last of Us</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- All Games row -->
+    <div class="library-section-label">Your Library — 47 Embers</div>
+    <div class="game-row-2">
+      <div class="game-card-sm"><div class="game-card-art gc-spiderman" data-game="Spider-Man"><div class="card-shimmer"></div><img alt="Spider-Man"></div></div>
+      <div class="game-card-sm"><div class="game-card-art gc-hollow" data-game="Hollow Knight"><div class="card-shimmer"></div><img alt="Hollow Knight"></div></div>
+      <div class="game-card-sm"><div class="game-card-art gc-journey" data-game="Journey 2012"><div class="card-shimmer"></div><img alt="Journey"></div></div>
+      <div class="game-card-sm"><div class="game-card-art gc-godofwar" data-game="God of War"><div class="card-shimmer"></div><img alt="God of War"></div></div>
+      <div class="game-card-sm"><div class="game-card-art gc-disco" data-game="Disco Elysium"><div class="card-shimmer"></div><img alt="Disco Elysium"></div></div>
+      <div class="game-card-sm"><div class="game-card-art gc-tlou" data-game="The Last of Us Part I"><div class="card-shimmer"></div><img alt="The Last of Us"></div></div>
+      <div class="game-card-sm"><div class="game-card-art gc-rdr2" data-game="Red Dead Redemption 2"><div class="card-shimmer"></div><img alt="Red Dead 2"></div></div>
+      <div class="game-card-sm"><div class="game-card-art gc-stardew" data-game="Stardew Valley"><div class="card-shimmer"></div><img alt="Stardew Valley"></div></div>
+      <div class="game-card-sm"><div class="game-card-art gc-cyberpunk" data-game="Cyberpunk 2077"><div class="card-shimmer"></div><img alt="Cyberpunk 2077"></div></div>
+      <div class="game-card-sm"><div class="game-card-art gc-eldenring" data-game="Elden Ring"><div class="card-shimmer"></div><img alt="Elden Ring"></div></div>
+    </div>
+
+    <!-- Hold PS button hint -->
+    <div class="ps-button-hint" onclick="openEmberPanel()">
+      <div class="ps-btn-icon">⊕</div>
+      <div class="ps-btn-text">Hold</div>
+      <div class="ps-btn-ember">Ember</div>
+    </div>
+
+    <!-- Control Centre Overlay -->
+    <div class="cc-overlay" id="cc-overlay" onclick="closeEmberPanel()"></div>
+
+    <!-- Ember Control Centre Panel -->
+    <div class="cc-panel" id="cc-panel">
+
+      <!-- Panel header -->
+      <div class="cc-panel-bar">
+        <div class="cc-panel-title">
+          <div class="cc-panel-icon">🌙</div>
+          <div class="cc-panel-name">Ember</div>
+        </div>
+        <div class="cc-close" onclick="closeEmberPanel()">✕</div>
+      </div>
+
+      <!-- Streak -->
+      <div class="cc-streak" onclick="advanceDemoStreak()">
+        <div class="cc-streak-flame">🔥</div>
+        <div class="cc-streak-text" id="streak-text">Night 1</div>
+        <div class="cc-streak-dots" id="streak-dots"></div>
+      </div>
+
+      <!-- Panel body — questions -->
+      <div class="cc-body">
+
+        <!-- Progress -->
+        <div class="cc-progress">
+          <div class="cc-prog-dot active" id="cc-prog-1"></div>
+          <div class="cc-prog-dot" id="cc-prog-2"></div>
+          <div class="cc-prog-dot" id="cc-prog-3"></div>
+        </div>
+
+        <!-- Q1 Time -->
+        <div id="cc-q1">
+          <div class="cc-question-label">Question 1 of 3</div>
+          <div class="cc-question-text">How much time do you have ember?</div>
+          <div class="cc-options">
+            <div class="cc-option" onclick="ccSelectQ1('30min')">
+              <div class="cc-option-icon">⚡</div>
+              <div>
+                <div class="cc-option-label">30 Minutes</div>
+                <div class="cc-option-sub">A quick session</div>
+              </div>
+            </div>
+            <div class="cc-option" onclick="ccSelectQ1('1hr')">
+              <div class="cc-option-icon">🕐</div>
+              <div>
+                <div class="cc-option-label">About an Hour</div>
+                <div class="cc-option-sub">A proper session</div>
+              </div>
+            </div>
+            <div class="cc-option" onclick="ccSelectQ1('2hr')">
+              <div class="cc-option-icon">🌙</div>
+              <div>
+                <div class="cc-option-label">The Whole Evening</div>
+                <div class="cc-option-sub">No limits ember</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Q2 Mood -->
+        <div id="cc-q2" style="display:none">
+          <div class="cc-question-label">Question 2 of 3</div>
+          <div class="cc-question-text">How are you feeling right now?</div>
+          <div class="cc-options">
+            <div class="cc-option" onclick="ccSelectQ2('relaxed')">
+              <div class="cc-option-icon">🌊</div>
+              <div>
+                <div class="cc-option-label">Relaxed</div>
+                <div class="cc-option-sub">Something calm and easy</div>
+              </div>
+            </div>
+            <div class="cc-option" onclick="ccSelectQ2('competitive')">
+              <div class="cc-option-icon">⚔️</div>
+              <div>
+                <div class="cc-option-label">Competitive</div>
+                <div class="cc-option-sub">Ready for a challenge</div>
+              </div>
+            </div>
+            <div class="cc-option" onclick="ccSelectQ2('escapist')">
+              <div class="cc-option-icon">🚀</div>
+              <div>
+                <div class="cc-option-label">Escapist</div>
+                <div class="cc-option-sub">Take me somewhere else</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Q3 Social -->
+        <div id="cc-q3" style="display:none">
+          <div class="cc-question-label">Question 3 of 3</div>
+          <div class="cc-question-text">Who are you playing with?</div>
+          <div class="cc-options">
+            <div class="cc-option" onclick="ccSelectQ3('solo')">
+              <div class="cc-option-icon">🎮</div>
+              <div>
+                <div class="cc-option-label">Just Me</div>
+                <div class="cc-option-sub">Solo session</div>
+              </div>
+            </div>
+            <div class="cc-option" onclick="ccSelectQ3('together')">
+              <div class="cc-option-icon">🛋️</div>
+              <div>
+                <div class="cc-option-label">Someone's Here</div>
+                <div class="cc-option-sub">Couch co-op</div>
+              </div>
+            </div>
+            <div class="cc-option" onclick="ccSelectQ3('online')">
+              <div class="cc-option-icon">🌐</div>
+              <div>
+                <div class="cc-option-label">Online</div>
+                <div class="cc-option-sub">Friends are waiting</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+    <!-- End Control Centre Panel -->
+
+  </div>
+  <!-- End PS5 Library -->
+
+</div>
+
+<!-- ===== SCREEN 2 — QUESTIONS ===== -->
+<div id="screen-questions" class="screen">
+  <div class="question-container">
+
+    <!-- Progress -->
+    <div class="q-progress">
+      <div class="q-prog-dot active" id="prog-1"></div>
+      <div class="q-prog-dot" id="prog-2"></div>
+      <div class="q-prog-dot" id="prog-3"></div>
+    </div>
+
+    <!-- Q1 — Time -->
+    <div class="q-panel visible" id="q1">
+      <div class="q-header">
+        <div class="q-step">Question 1 of 3</div>
+        <div class="q-text">How much time do you have ember?</div>
+      </div>
+      <div class="options-grid">
+        <div class="option-card" onclick="selectOption(this, 'time', '30min', 2)">
+          <div class="option-check">✓</div>
+          <span class="option-icon">⚡</span>
+          <div class="option-label">30 Minutes</div>
+          <div class="option-sub">Quick session before bed</div>
+        </div>
+        <div class="option-card" onclick="selectOption(this, 'time', '1hr', 2)">
+          <div class="option-check">✓</div>
+          <span class="option-icon">🌙</span>
+          <div class="option-label">About an Hour</div>
+          <div class="option-sub">A proper evening session</div>
+        </div>
+        <div class="option-card" onclick="selectOption(this, 'time', '2hr+', 2)">
+          <div class="option-check">✓</div>
+          <span class="option-icon">🌌</span>
+          <div class="option-label">2+ Hours</div>
+          <div class="option-sub">Ember's yours</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Q2 — Mood -->
+    <div class="q-panel" id="q2">
+      <div class="q-header">
+        <div class="q-step">Question 2 of 3</div>
+        <div class="q-text">How are you feeling right now?</div>
+      </div>
+      <div class="options-grid">
+        <div class="option-card" onclick="selectOption(this, 'mood', 'relaxed', 3)">
+          <div class="option-check">✓</div>
+          <span class="option-icon">🌿</span>
+          <div class="option-label">Relaxed</div>
+          <div class="option-sub">Something calm, no pressure</div>
+        </div>
+        <div class="option-card" onclick="selectOption(this, 'mood', 'competitive', 3)">
+          <div class="option-check">✓</div>
+          <span class="option-icon">🔥</span>
+          <div class="option-label">Competitive</div>
+          <div class="option-sub">I want to win something</div>
+        </div>
+        <div class="option-card" onclick="selectOption(this, 'mood', 'escapist', 3)">
+          <div class="option-check">✓</div>
+          <span class="option-icon">🚀</span>
+          <div class="option-label">Escapist</div>
+          <div class="option-sub">Take me somewhere else</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Q3 — Social -->
+    <div class="q-panel" id="q3">
+      <div class="q-header">
+        <div class="q-step">Question 3 of 3</div>
+        <div class="q-text">Playing alone or with someone?</div>
+      </div>
+      <div class="options-grid">
+        <div class="option-card" onclick="selectOption(this, 'social', 'solo', 'reveal')">
+          <div class="option-check">✓</div>
+          <span class="option-icon">🎮</span>
+          <div class="option-label">Solo</div>
+          <div class="option-sub">Just me ember</div>
+        </div>
+        <div class="option-card" onclick="selectOption(this, 'social', 'together', 'reveal')">
+          <div class="option-check">✓</div>
+          <span class="option-icon">👥</span>
+          <div class="option-label">With Someone</div>
+          <div class="option-sub">Co-op or same screen</div>
+        </div>
+        <div class="option-card" onclick="selectOption(this, 'social', 'online', 'reveal')">
+          <div class="option-check">✓</div>
+          <span class="option-icon">🌐</span>
+          <div class="option-label">Online Friends</div>
+          <div class="option-sub">Squad is waiting</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ===== SCREEN 3 — ANSWER ===== -->
+<div id="screen-answer" class="screen">
+  <div class="answer-bg" id="answer-bg"></div>
+  <canvas id="particle-canvas"></canvas>
+  <div class="scanlines" id="scanlines"></div>
+  <div class="answer-vignette"></div>
+
+  <div class="answer-bar">
+    <div class="answer-logo">PlayStation</div>
+    <div class="answer-ember-badge">Ember</div>
+  </div>
+
+  <div class="answer-art" id="answer-art">
+    <div class="answer-art-loader" id="art-loader">
+      <div class="loader-ring"></div>
+    </div>
+  </div>
+
+  <div class="answer-content">
+    <div class="answer-eyebrow">Your ember for tonight</div>
+    <div class="answer-game" id="answer-game">Stardew Valley</div>
+    <div class="answer-reason" id="answer-reason">You haven't finished your farm. Ember's quiet enough to try.</div>
+    <div class="answer-actions">
+      <button class="btn-launch" onclick="launchGame()">▶ Launch Game</button>
+      <button class="btn-alt" onclick="showAlternative()">Not feeling it?</button>
+      <button class="btn-alt" onclick="goTo(1)" style="margin-left:auto;">← Start over</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== STATE =====
+let selections = { time: null, mood: null, social: null };
+let currentScreen = 1;
+let altShown = false;
+
+// ===== GAME DATABASE — ALL 27 COMBINATIONS COVERED =====
+const games = {
+
+  // ===== SOLO =====
+  '30min_relaxed_solo':       { name: 'Tetris Effect',         reason: "Your last 3 sessions were all under 25 minutes. Tetris Effect is built for exactly this window — no save point needed, no story to remember. Ember it fits perfectly.", art: '🎵', bg: 'linear-gradient(135deg, #0d1b2a 0%, #1a1035 100%)' },
+  '30min_competitive_solo':   { name: 'Rocket League',         reason: "You played 4 ranked matches last Tuesday and won 3. That momentum is still there. 30 minutes is exactly one ranked session — enough to build on it.", art: '🚀', bg: 'linear-gradient(135deg, #0d1a2a 0%, #001a4a 100%)' },
+  '30min_escapist_solo':      { name: 'Journey',               reason: "Your play history shows you haven't finished Journey despite starting it twice. It runs 60 minutes start to finish. Ember you finally have enough time for the whole thing.", art: '🏜️', bg: 'linear-gradient(135deg, #1a0d00 0%, #3d1a00 100%)' },
+
+  '1hr_relaxed_solo':         { name: 'Stardew Valley',        reason: "You've opened Stardew Valley 6 times this month and never played longer than 22 minutes. Ember you have an hour — enough to finally reach Summer and finish the greenhouse you started.", art: '🌿', bg: 'linear-gradient(135deg, #0a1a0a 0%, #1a3a1a 100%)' },
+  '1hr_competitive_solo':     { name: 'Elden Ring',            reason: "Your data shows 11 attempts on Malenia over the past 2 weeks, with your best run reaching 47% health. Ember's mood is right. This is the session where the pattern finally clicks.", art: '⚔️', bg: 'linear-gradient(135deg, #1a0a00 0%, #3a1500 100%)' },
+  '1hr_escapist_solo':        { name: 'Disco Elysium',         reason: "You saved mid-conversation with Klassje 19 days ago and never came back. That chapter takes 55 minutes to finish. Ember you have exactly enough time to close it properly.", art: '🕵️', bg: 'linear-gradient(135deg, #0a0a1a 0%, #1a1a3a 100%)' },
+
+  '2hr+_relaxed_solo':        { name: 'Red Dead Redemption 2', reason: "You're 34% through Chapter 3 and your last session was 61 days ago. Two hours moves you meaningfully forward. Arthur's story doesn't work in short bursts — ember's window is exactly what this game needs.", art: '🤠', bg: 'linear-gradient(135deg, #1a0800 0%, #3a1800 100%)' },
+  '2hr+_competitive_solo':    { name: 'God of War',            reason: "Your trophy data shows you completed Midgard but never entered Alfheim. That transition takes 20 minutes of story. Two hours gets you through the realm gate and deep into the next chapter.", art: '🪓', bg: 'linear-gradient(135deg, #1a0000 0%, #3a0000 100%)' },
+  '2hr+_escapist_solo':       { name: 'Cyberpunk 2077',        reason: "You played 43 minutes at launch in December 2020 and never returned. Three major patches later, Night City is a different place. Two hours is enough to decide if V's story is yours.", art: '🌆', bg: 'linear-gradient(135deg, #00041a 0%, #0a0028 100%)' },
+
+  // ===== WITH SOMEONE =====
+  '30min_relaxed_together':   { name: 'Overcooked 2',          reason: "Your co-op history shows your last session together was 18 days ago. Overcooked needs no setup, no tutorial, no catch-up. You're both playing within 90 seconds of turning it on.", art: '🍳', bg: 'linear-gradient(135deg, #1a0a00 0%, #3a2000 100%)' },
+  '30min_competitive_together': { name: 'Nidhogg 2',           reason: "30 minutes, two players, zero learning curve. Your head-to-head history shows close matches every time. Ember will be no different — and someone always wants one more round.", art: '🤺', bg: 'linear-gradient(135deg, #1a001a 0%, #3a003a 100%)' },
+  '30min_escapist_together':  { name: 'Lovers in a Dangerous Spacetime', reason: "Neither of you has played this before according to your libraries. 30 minutes is enough to fall in love with it. No experience needed — the game teaches you as you go.", art: '🚀', bg: 'linear-gradient(135deg, #00101a 0%, #001a3a 100%)' },
+
+  '1hr_relaxed_together':     { name: 'It Takes Two',          reason: "It Takes Two requires two players and your library shows you own it but have never started it. You have someone with you ember. That combination only happens occasionally — use it.", art: '💛', bg: 'linear-gradient(135deg, #1a1000 0%, #3a2800 100%)' },
+  '1hr_competitive_together': { name: 'Mortal Kombat 11',      reason: "Your versus history shows you've played 14 matches total and the record is 8-6. An hour is five more matches. The series is close enough that ember could change everything.", art: '🥊', bg: 'linear-gradient(135deg, #1a0000 0%, #2a0000 100%)' },
+  '1hr_escapist_together':    { name: 'Trine 4',               reason: "You're both 2 hours into Trine 4 according to playtime data but haven't played together in 3 weeks. One hour gets you through two chapters. The story is better when you're both paying attention.", art: '🧙', bg: 'linear-gradient(135deg, #001a0a 0%, #002a1a 100%)' },
+
+  '2hr+_relaxed_together':    { name: 'Unravel Two',           reason: "Unravel Two has been in your library for 14 months with zero playtime. Two hours is the entire first half of the game. It's exactly the kind of thing you keep meaning to start together but never do.", art: '🧶', bg: 'linear-gradient(135deg, #001a1a 0%, #002a2a 100%)' },
+  '2hr+_competitive_together': { name: 'Tekken 8',             reason: "Your Tekken 8 sessions average 94 minutes when you play together. Ember you have more time than usual. That's enough to run a proper best-of-seven series and still have a rematch.", art: '👊', bg: 'linear-gradient(135deg, #0a0000 0%, #1a0000 100%)' },
+  '2hr+_escapist_together':   { name: 'A Way Out',             reason: "A Way Out has been in your library for 8 months. It's a two-player only game designed to be finished in one sitting. You finally have two people and two hours. There are no more excuses.", art: '🔓', bg: 'linear-gradient(135deg, #001a1a 0%, #003a3a 100%)' },
+
+  // ===== ONLINE FRIENDS =====
+  '30min_relaxed_online':     { name: 'Fall Guys',             reason: "3 of your PSN friends are online right now and Fall Guys is in all of your libraries. 30 minutes is four rounds. Nobody needs to coordinate, nobody needs to prepare. Just drop in.", art: '🫘', bg: 'linear-gradient(135deg, #1a0a1a 0%, #2a1a3a 100%)' },
+  '30min_competitive_online': { name: 'Warzone',               reason: "Your squad's average session start time is within 8 minutes of when you're online together. 30 minutes is one full drop. Your kill/death ratio has improved 12% over the last 10 sessions.", art: '🎯', bg: 'linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%)' },
+  '30min_escapist_online':    { name: 'Destiny 2',             reason: "Two friends from your squad completed the new strike this week and your activity feed shows they've been waiting for a third. 30 minutes is exactly one strike run. Jump in.", art: '🌌', bg: 'linear-gradient(135deg, #00051a 0%, #000a2a 100%)' },
+
+  '1hr_relaxed_online':       { name: 'Minecraft',             reason: "Your friend's server has been active for 3 weeks and your last visit was 11 days ago. An hour is enough to make a meaningful contribution to the build without needing a full session commitment.", art: '⛏️', bg: 'linear-gradient(135deg, #0a1a0a 0%, #1a2a1a 100%)' },
+  '1hr_competitive_online':   { name: 'EA FC 25',              reason: "Your online record this week is 4 wins and 2 losses. Your two closest rivals are both online right now. An hour is three matches — enough to move up the table before the week resets.", art: '⚽', bg: 'linear-gradient(135deg, #001a0a 0%, #003a1a 100%)' },
+  '1hr_escapist_online':      { name: 'No Man\'s Sky',         reason: "Your friend claimed a planet 6 days ago and named a species after you. You haven't visited yet. An hour is enough to get there, explore the surface, and leave something behind.", art: '🪐', bg: 'linear-gradient(135deg, #00051a 0%, #000f2a 100%)' },
+
+  '2hr+_relaxed_online':      { name: 'Sea of Thieves',        reason: "Your crew's last full session was 3 weeks ago and ran for 3 hours. Ember everyone is online at the same time for the first time since. Two hours gets you a full voyage and back.", art: '🏴‍☠️', bg: 'linear-gradient(135deg, #000a1a 0%, #00152a 100%)' },
+  '2hr+_competitive_online':  { name: 'Helldivers 2',          reason: "Your squad's mission completion rate improves 23% on sessions longer than 90 minutes — your data shows shorter sessions end before the objective. Ember you have the time to actually finish what you start.", art: '🪖', bg: 'linear-gradient(135deg, #0a0a00 0%, #1a1a00 100%)' },
+  '2hr+_escapist_online':     { name: 'Deep Rock Galactic',    reason: "Your team reached Rank 3 together last month and hasn't played since. Two hours is four missions. Your promotion assignment has been sitting incomplete for 23 days. Ember you finish it.", art: '⛏️', bg: 'linear-gradient(135deg, #0a0500 0%, #1a0f00 100%)' },
+};
+
+// ===== ALTERNATIVES — one per scenario =====
+const alternatives = {
+  '30min_relaxed_solo':       { name: 'Abzû',              reason: "Your session history shows you play best when there's no fail state. Abzû has none. 20 minutes of ocean, no inventory, no map. Your playtime data suggests this is exactly what ember needs.", art: '🐠', bg: 'linear-gradient(135deg, #001a2a 0%, #003a5a 100%)' },
+  '30min_competitive_solo':   { name: 'Superhot',          reason: "You've played Superhot twice before and both sessions were under 25 minutes. It fits ember's window perfectly. Time only moves when you do — which means 30 minutes feels like an hour.", art: '🔴', bg: 'linear-gradient(135deg, #1a0000 0%, #2a0000 100%)' },
+  '30min_escapist_solo':      { name: 'Flower',            reason: "Your play history shows you respond well to games with no text, no UI, no instructions. Flower has none of those things. 15 minutes of something genuinely beautiful with zero friction.", art: '🌸', bg: 'linear-gradient(135deg, #0a1a00 0%, #1a2a00 100%)' },
+  '1hr_relaxed_solo':         { name: 'Abzû',              reason: "Abzû has been in your library for 7 months with 0 hours logged. It runs 90 minutes total — ember you can do the first half and it will feel complete. No cliffhanger, no pressure.", art: '🐠', bg: 'linear-gradient(135deg, #001a2a 0%, #003a5a 100%)' },
+  '1hr_competitive_solo':     { name: 'Sekiro',            reason: "Your FromSoftware history shows you don't give up easily — 11 attempts on one boss proves that. Sekiro has the same energy as Elden Ring but a tighter combat system. An hour is enough to feel the difference.", art: '🗡️', bg: 'linear-gradient(135deg, #0a0000 0%, #1a0000 100%)' },
+  '1hr_escapist_solo':        { name: 'Outer Wilds',       reason: "You own Outer Wilds but your playtime shows only 12 minutes — not enough to understand it. An hour is the minimum for this game to reveal itself. Ember is the right time to give it that chance.", art: '🌍', bg: 'linear-gradient(135deg, #0a0500 0%, #1a0f00 100%)' },
+  '2hr+_relaxed_solo':        { name: 'Spiritfarer',       reason: "Spiritfarer has been in your library since launch with 0 hours. Your playtime patterns show you prefer slow, narrative games on longer sessions. Two hours disappears in this one without noticing.", art: '⛵', bg: 'linear-gradient(135deg, #000a1a 0%, #001a2a 100%)' },
+  '2hr+_competitive_solo':    { name: 'Dark Souls 3',      reason: "Your trophy data shows you completed Elden Ring but never tried the original Dark Souls trilogy. Dark Souls 3 is where the formula was perfected. Two hours gets you through the opening and your first real test.", art: '💀', bg: 'linear-gradient(135deg, #050505 0%, #0f0f0f 100%)' },
+  '2hr+_escapist_solo':       { name: 'Horizon Zero Dawn', reason: "Horizon Zero Dawn has been 67% complete in your library for 4 months. Two hours gets you through the next story chapter and closer to an ending you've been 10 hours away from finishing.", art: '🦕', bg: 'linear-gradient(135deg, #0a1a00 0%, #1a2a00 100%)' },
+};
+
+const DEFAULT_GAME = { name: 'Astro\'s Playroom', reason: "It came with your PS5 and you probably haven't finished it. Ember's the night.", art: '🤖', bg: 'linear-gradient(135deg, #001a2a 0%, #002a3a 100%)' };
+
+function getGame() {
+  const key = `${selections.time}_${selections.mood}_${selections.social}`;
+  return games[key] || DEFAULT_GAME;
+}
+
+// ===== SCREEN NAVIGATION =====
+const screenEls = { 1: 'screen-home', 2: 'screen-questions', 3: 'screen-answer' };
+const dots = document.querySelectorAll('.dot');
+
+function goTo(n) {
+  document.getElementById(screenEls[currentScreen]).classList.remove('active');
+  dots[currentScreen - 1].classList.remove('active');
+
+  // Clean up answer screen effects when leaving
+  if (currentScreen === 3) {
+    stopParticles();
+    stopAmbientAudio();
+    document.getElementById('scanlines').classList.remove('visible');
+  }
+
+  currentScreen = n;
+  document.getElementById(screenEls[currentScreen]).classList.add('active');
+  dots[currentScreen - 1].classList.add('active');
+
+  if (n === 2) resetQuestions();
+  if (n === 3) revealAnswer();
+}
+
+// ===== QUESTION FLOW =====
+function selectOption(card, key, value, next) {
+  // Clear siblings
+  card.closest('.options-grid').querySelectorAll('.option-card').forEach(c => c.classList.remove('selected'));
+  card.classList.add('selected');
+  selections[key] = value;
+
+  setTimeout(() => {
+    if (next === 'reveal') {
+      goTo(3);
+    } else {
+      showQuestion(next);
+    }
+  }, 350);
+}
+
+function showQuestion(n) {
+  document.querySelectorAll('.q-panel').forEach(p => p.classList.remove('visible'));
+  document.getElementById('q' + n).classList.add('visible');
+
+  // Update progress
+  document.querySelectorAll('.q-prog-dot').forEach((d, i) => {
+    d.classList.remove('active', 'done');
+    if (i < n - 1) d.classList.add('done');
+    else if (i === n - 1) d.classList.add('active');
+  });
+}
+
+function resetQuestions() {
+  selections = { time: null, mood: null, social: null };
+  altShown = false;
+  showQuestion(1);
+  document.querySelectorAll('.option-card').forEach(c => c.classList.remove('selected'));
+}
+
+// ===== ANSWER REVEAL =====
+function revealAnswer() {
+  altShown = false;
+  const game = getGame();
+  applyGame(game);
+}
+
+function applyGame(game) {
+  const gameEl = document.getElementById('answer-game');
+  const reasonEl = document.getElementById('answer-reason');
+  const bgEl = document.getElementById('answer-bg');
+  const scanlines = document.getElementById('scanlines');
+
+  // Get theme for this game
+  const theme = gameThemes[game.name] || DEFAULT_THEME;
+
+  // Reset title animation
+  gameEl.style.animation = 'none';
+  reasonEl.style.animation = 'none';
+  gameEl.style.opacity = '0';
+  reasonEl.style.opacity = '0';
+
+  setTimeout(() => {
+    // Update text
+    gameEl.textContent = game.name;
+    reasonEl.textContent = game.reason;
+
+    // Update background
+    bgEl.style.background = game.bg;
+
+    // Apply accent colour to reason border + launch button
+    reasonEl.style.borderLeftColor = theme.accent;
+    const launchBtn = document.querySelector('.btn-launch');
+    if (launchBtn) {
+      launchBtn.style.background = theme.accent;
+      launchBtn.style.color = '#08090f';
+    }
+
+    // Apply title animation
+    gameEl.style.color = theme.accent;
+    gameEl.style.animation = `${theme.titleAnim} 0.9s ease 0.4s forwards`;
+    reasonEl.style.animation = 'fadeUp 0.7s ease 0.9s forwards';
+
+    // Add neon pulse for glitch/cyberpunk style
+    if (theme.titleAnim === 'glitchIn') {
+      setTimeout(() => {
+        gameEl.style.animation = 'neonPulse 2s ease-in-out infinite';
+        gameEl.style.opacity = '1';
+      }, 1400);
+    }
+
+    // Scanlines
+    if (theme.scanlines) scanlines.classList.add('visible');
+    else scanlines.classList.remove('visible');
+
+  }, 50);
+
+  // Start particles
+  startParticles(theme.particles, theme.accent);
+
+  // Play ambient tone
+  if (theme.tone) playAmbientTone(theme.tone[0], theme.tone[1]);
+
+  // Fetch real cover from RAWG
+  fetchGameCover(game.name, game.art);
+}
+
+function showAlternative() {
+  if (altShown) { revealAnswer(); altShown = false; return; }
+  const key = `${selections.time}_${selections.mood}_${selections.social}`;
+  const alt = alternatives[key];
+  if (alt) { applyGame(alt); altShown = true; }
+  else {
+    const r = document.getElementById('answer-reason');
+    r.textContent = "This one's still the right call for ember. Trust it.";
+  }
+}
+
+// ===== GAME THEME PROFILES =====
+// Each game gets: particles, title animation style, accent colour, ambient tone, scanlines
+const gameThemes = {
+  'Tetris Effect':           { particles: 'blocks',  titleAnim: 'floatIn',   accent: '#a855f7', tone: [440, 'sine'],    scanlines: false },
+  'Rocket League':           { particles: 'sparks',  titleAnim: 'glitchIn',  accent: '#3b82f6', tone: [220, 'square'],  scanlines: false },
+  'Journey':                 { particles: 'sand',    titleAnim: 'floatIn',   accent: '#f5a623', tone: [330, 'sine'],    scanlines: false },
+  'Stardew Valley':          { particles: 'rain',    titleAnim: 'floatIn',   accent: '#4ade80', tone: [264, 'sine'],    scanlines: false },
+  'Elden Ring':              { particles: 'embers',  titleAnim: 'carveIn',   accent: '#fbbf24', tone: [110, 'sawtooth'],scanlines: false },
+  'Disco Elysium':           { particles: 'smoke',   titleAnim: 'flickerIn', accent: '#f97316', tone: [174, 'sine'],    scanlines: true  },
+  'Red Dead Redemption 2':   { particles: 'dust',    titleAnim: 'carveIn',   accent: '#d97706', tone: [138, 'sine'],    scanlines: false },
+  'God of War':              { particles: 'embers',  titleAnim: 'carveIn',   accent: '#ef4444', tone: [82,  'sawtooth'],scanlines: false },
+  'Cyberpunk 2077':          { particles: 'glitch',  titleAnim: 'glitchIn',  accent: '#06b6d4', tone: [196, 'square'],  scanlines: true  },
+  'Overcooked 2':            { particles: 'sparks',  titleAnim: 'floatIn',   accent: '#fb923c', tone: [392, 'sine'],    scanlines: false },
+  'Nidhogg 2':               { particles: 'sparks',  titleAnim: 'glitchIn',  accent: '#ec4899', tone: [220, 'square'],  scanlines: false },
+  'Lovers in a Dangerous Spacetime': { particles: 'stars', titleAnim: 'floatIn', accent: '#818cf8', tone: [330, 'sine'], scanlines: false },
+  'It Takes Two':            { particles: 'fireflies',titleAnim: 'floatIn',  accent: '#fde68a', tone: [294, 'sine'],    scanlines: false },
+  'Mortal Kombat 11':        { particles: 'embers',  titleAnim: 'carveIn',   accent: '#dc2626', tone: [110, 'sawtooth'],scanlines: false },
+  'Trine 4':                 { particles: 'fireflies',titleAnim: 'floatIn',  accent: '#60a5fa', tone: [349, 'sine'],    scanlines: false },
+  'Unravel Two':             { particles: 'snow',    titleAnim: 'floatIn',   accent: '#f87171', tone: [264, 'sine'],    scanlines: false },
+  'Tekken 8':                { particles: 'sparks',  titleAnim: 'carveIn',   accent: '#f59e0b', tone: [110, 'sawtooth'],scanlines: false },
+  'A Way Out':               { particles: 'smoke',   titleAnim: 'flickerIn', accent: '#6b7280', tone: [164, 'sine'],    scanlines: false },
+  'Fall Guys':               { particles: 'confetti',titleAnim: 'floatIn',   accent: '#f472b6', tone: [392, 'sine'],    scanlines: false },
+  'Warzone':                 { particles: 'smoke',   titleAnim: 'glitchIn',  accent: '#4b5563', tone: [110, 'square'],  scanlines: true  },
+  'Destiny 2':               { particles: 'stars',   titleAnim: 'carveIn',   accent: '#818cf8', tone: [196, 'sine'],    scanlines: false },
+  'Minecraft':               { particles: 'blocks',  titleAnim: 'floatIn',   accent: '#86efac', tone: [330, 'sine'],    scanlines: false },
+  'EA FC 25':                { particles: 'sparks',  titleAnim: 'glitchIn',  accent: '#22c55e', tone: [294, 'square'],  scanlines: false },
+  "No Man's Sky":            { particles: 'stars',   titleAnim: 'floatIn',   accent: '#7c3aed', tone: [220, 'sine'],    scanlines: true  },
+  'Sea of Thieves':          { particles: 'sand',    titleAnim: 'floatIn',   accent: '#38bdf8', tone: [174, 'sine'],    scanlines: false },
+  'Helldivers 2':            { particles: 'embers',  titleAnim: 'glitchIn',  accent: '#facc15', tone: [110, 'sawtooth'],scanlines: true  },
+  'Deep Rock Galactic':      { particles: 'dust',    titleAnim: 'carveIn',   accent: '#fb923c', tone: [138, 'sawtooth'],scanlines: false },
+  "Astro's Playroom":        { particles: 'confetti',titleAnim: 'floatIn',   accent: '#38bdf8', tone: [392, 'sine'],    scanlines: false },
+};
+
+const DEFAULT_THEME = { particles: 'sparks', titleAnim: 'titleFadeUp', accent: '#f5a623', tone: [220, 'sine'], scanlines: false };
+
+// ===== PARTICLE SYSTEM =====
+let particleAnimation;
+let particles = [];
+
+const particleCanvas = document.getElementById('particle-canvas');
+const ctx = particleCanvas.getContext('2d');
+
+function resizeCanvas() {
+  particleCanvas.width = window.innerWidth;
+  particleCanvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+function stopParticles() {
+  if (particleAnimation) cancelAnimationFrame(particleAnimation);
+  particles = [];
+  particleCanvas.classList.remove('visible');
+  ctx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
+}
+
+function startParticles(type, accentColor) {
+  stopParticles();
+  particleCanvas.classList.add('visible');
+
+  const W = particleCanvas.width;
+  const H = particleCanvas.height;
+
+  // Spawn initial particles
+  const count = type === 'rain' ? 120 : type === 'stars' ? 80 : type === 'confetti' ? 60 : 50;
+
+  for (let i = 0; i < count; i++) {
+    particles.push(createParticle(type, W, H, accentColor, true));
+  }
+
+  function loop() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Spawn new particles
+    if (Math.random() < 0.4) particles.push(createParticle(type, W, H, accentColor, false));
+
+    particles = particles.filter(p => {
+      updateParticle(p, type, W, H);
+      drawParticle(p, type, ctx);
+      return p.life > 0;
+    });
+
+    particleAnimation = requestAnimationFrame(loop);
+  }
+  loop();
+}
+
+function createParticle(type, W, H, accent, scattered) {
+  const base = {
+    x: scattered ? Math.random() * W : (type === 'rain' ? Math.random() * W : Math.random() * W),
+    y: scattered ? Math.random() * H : -10,
+    life: 1,
+    maxLife: 0.8 + Math.random() * 0.2,
+    color: accent,
+  };
+
+  switch(type) {
+    case 'rain':
+      return { ...base, x: Math.random()*W, y: scattered ? Math.random()*H : -10,
+        vx: -0.5, vy: 8 + Math.random()*6, size: 1 + Math.random(), opacity: 0.3 + Math.random()*0.3 };
+    case 'sand':
+      return { ...base, x: Math.random()*W, y: scattered ? Math.random()*H : H+10,
+        vx: 1 + Math.random()*2, vy: -0.5 + Math.random()*1 - 0.5, size: 2 + Math.random()*3, opacity: 0.2 + Math.random()*0.4 };
+    case 'embers':
+      return { ...base, x: scattered ? Math.random()*W : Math.random()*W,
+        y: scattered ? Math.random()*H : H+10,
+        vx: -1 + Math.random()*2, vy: -(1 + Math.random()*3), size: 1.5 + Math.random()*2.5,
+        opacity: 0.6 + Math.random()*0.4, decay: 0.008 + Math.random()*0.006 };
+    case 'sparks':
+      return { ...base, x: Math.random()*W, y: scattered ? Math.random()*H : H,
+        vx: -3 + Math.random()*6, vy: -(2 + Math.random()*5), size: 1 + Math.random()*2,
+        opacity: 0.8, decay: 0.02 + Math.random()*0.02, gravity: 0.1 };
+    case 'smoke':
+      return { ...base, x: Math.random()*W, y: scattered ? Math.random()*H : H,
+        vx: -0.3 + Math.random()*0.6, vy: -(0.3 + Math.random()*0.8),
+        size: 20 + Math.random()*40, opacity: 0.03 + Math.random()*0.04, decay: 0.003 };
+    case 'snow':
+      return { ...base, x: Math.random()*W, y: scattered ? Math.random()*H : -10,
+        vx: -0.5 + Math.random(), vy: 0.5 + Math.random()*1.5,
+        size: 2 + Math.random()*4, opacity: 0.5 + Math.random()*0.5, wobble: Math.random()*Math.PI*2 };
+    case 'stars':
+      return { x: Math.random()*W, y: Math.random()*H, vx:0, vy:0,
+        size: 0.5 + Math.random()*2, opacity: Math.random(),
+        twinkleSpeed: 0.01 + Math.random()*0.03, life: 1, decay: 0, color: accent };
+    case 'fireflies':
+      return { x: Math.random()*W, y: Math.random()*H,
+        vx: -0.3 + Math.random()*0.6, vy: -0.3 + Math.random()*0.6,
+        size: 2 + Math.random()*3, opacity: 0, peakOpacity: 0.6 + Math.random()*0.4,
+        phase: Math.random()*Math.PI*2, life: 1, decay: 0.002, color: accent };
+    case 'confetti':
+      return { x: Math.random()*W, y: scattered ? Math.random()*H : -10,
+        vx: -1 + Math.random()*2, vy: 1 + Math.random()*3,
+        size: 6 + Math.random()*8, rotation: Math.random()*Math.PI*2,
+        rotSpeed: -0.1 + Math.random()*0.2,
+        color: ['#f472b6','#a78bfa','#34d399','#fbbf24','#60a5fa'][Math.floor(Math.random()*5)],
+        opacity: 0.7 + Math.random()*0.3, life: 1, decay: 0.004 };
+    case 'dust':
+      return { x: Math.random()*W, y: scattered ? Math.random()*H : Math.random()*H,
+        vx: 0.2 + Math.random()*0.8, vy: -0.1 + Math.random()*0.2,
+        size: 1 + Math.random()*3, opacity: 0.1 + Math.random()*0.2, decay: 0.003 };
+    case 'blocks':
+      return { x: Math.random()*W, y: scattered ? Math.random()*H : -20,
+        vx: 0, vy: 0.5 + Math.random(), size: 8 + Math.random()*8,
+        opacity: 0.08 + Math.random()*0.08, rotation: 0,
+        color: [accent,'#ffffff','#a78bfa'][Math.floor(Math.random()*3)],
+        life: 1, decay: 0.003 };
+    case 'glitch':
+      return { x: Math.random()*W, y: Math.random()*H,
+        vx: 3 + Math.random()*8, vy: 0, size: 1 + Math.random()*2,
+        height: 1 + Math.random()*3, opacity: 0.3 + Math.random()*0.5,
+        life: 1, decay: 0.05 + Math.random()*0.1, color: accent };
+    default:
+      return { ...base, vx: 0, vy: -1, size: 2, opacity: 0.5, decay: 0.01 };
+  }
+}
+
+function updateParticle(p, type, W, H) {
+  p.x += p.vx || 0;
+  p.y += p.vy || 0;
+
+  if (type === 'sparks' && p.gravity) p.vy += p.gravity;
+  if (type === 'snow') { p.wobble = (p.wobble||0) + 0.05; p.x += Math.sin(p.wobble) * 0.3; }
+  if (type === 'fireflies') {
+    p.phase += 0.03;
+    p.opacity = Math.sin(p.phase) * p.peakOpacity;
+    p.vx += (-0.1 + Math.random()*0.2) * 0.1;
+    p.vy += (-0.1 + Math.random()*0.2) * 0.1;
+  }
+  if (type === 'stars') { p.opacity = 0.2 + Math.sin(Date.now()*p.twinkleSpeed) * 0.4; }
+  if (type === 'confetti') { p.rotation += p.rotSpeed || 0; }
+
+  if (p.decay) p.life -= p.decay;
+
+  // Kill out-of-bounds
+  if (p.x < -50 || p.x > W+50 || p.y > H+50) p.life = 0;
+}
+
+function drawParticle(p, type, ctx) {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, p.opacity * p.life);
+
+  if (type === 'smoke') {
+    const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size);
+    grad.addColorStop(0, 'rgba(200,200,200,0.15)');
+    grad.addColorStop(1, 'rgba(200,200,200,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+    ctx.fill();
+  } else if (type === 'rain') {
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = p.size;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x + p.vx*2, p.y + p.vy*0.3);
+    ctx.stroke();
+  } else if (type === 'confetti') {
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rotation);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(-p.size/2, -p.size/4, p.size, p.size/2);
+  } else if (type === 'blocks') {
+    ctx.translate(p.x, p.y);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(-p.size/2, -p.size/2, p.size, p.size);
+  } else if (type === 'glitch') {
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x, p.y, p.size*20, p.height||2);
+  } else {
+    // Circle for everything else
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ===== AMBIENT AUDIO =====
+let audioCtx;
+let currentDrone;
+
+function stopAmbientAudio() {
+  if (currentDrone) {
+    try {
+      currentDrone.gain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.3);
+      setTimeout(() => { try { currentDrone.osc.stop(); } catch(e){} }, 1000);
+    } catch(e) {}
+    currentDrone = null;
+  }
+}
+
+function playAmbientTone(freq, type) {
+  stopAmbientAudio();
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const filter = audioCtx.createBiquadFilter();
+
+    filter.type = 'lowpass';
+    filter.frequency.value = 800;
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.type = type || 'sine';
+    osc.frequency.value = freq;
+
+    gain.gain.setValueAtTime(0, audioCtx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.04, audioCtx.currentTime + 2);
+
+    osc.start();
+    currentDrone = { osc, gain };
+  } catch(e) {}
+}
+// Get your free key at rawg.io/apidocs — replace the string below
+const RAWG_KEY = 'YOUR_RAWG_API_KEY';
+
+// Cache so we don't re-fetch the same game twice
+const imageCache = {};
+
+async function fetchGameCover(gameName, fallbackEmoji) {
+  const artEl = document.getElementById('answer-art');
+
+  // Show loader
+  artEl.innerHTML = `<div class="answer-art-loader"><div class="loader-ring"></div></div>`;
+
+  // Return cached image immediately
+  if (imageCache[gameName]) {
+    renderCover(imageCache[gameName], gameName, fallbackEmoji);
+    return;
+  }
+
+  // No API key set — show fallback emoji
+  if (!RAWG_KEY || RAWG_KEY === 'YOUR_RAWG_API_KEY') {
+    renderFallback(fallbackEmoji);
+    return;
+  }
+
+  try {
+    const query = encodeURIComponent(gameName);
+    const res = await fetch(
+      `https://api.rawg.io/api/games?search=${query}&page_size=1&key=${RAWG_KEY}`
+    );
+    const data = await res.json();
+    const imageUrl = data.results?.[0]?.background_image;
+
+    if (imageUrl) {
+      imageCache[gameName] = imageUrl;
+      renderCover(imageUrl, gameName, fallbackEmoji);
+    } else {
+      renderFallback(fallbackEmoji);
+    }
+  } catch (e) {
+    renderFallback(fallbackEmoji);
+  }
+}
+
+function renderCover(url, gameName, fallbackEmoji) {
+  const artEl = document.getElementById('answer-art');
+  const img = new Image();
+  img.onload = () => {
+    artEl.innerHTML = '';
+    artEl.appendChild(img);
+  };
+  img.onerror = () => renderFallback(fallbackEmoji);
+  img.src = url;
+  img.alt = gameName;
+  img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;border-radius:12px;';
+}
+
+function renderFallback(emoji) {
+  const artEl = document.getElementById('answer-art');
+  artEl.innerHTML = `<div class="answer-art-fallback">${emoji}</div>`;
+}
+
+// ===== CONTROL CENTRE PANEL =====
+function openEmberPanel() {
+  document.getElementById('cc-panel').classList.add('open');
+  document.getElementById('cc-overlay').classList.add('active');
+}
+
+function closeEmberPanel() {
+  document.getElementById('cc-panel').classList.remove('open');
+  document.getElementById('cc-overlay').classList.remove('active');
+  resetCCQuestions();
+}
+
+function resetCCQuestions() {
+  document.getElementById('cc-q1').style.display = 'block';
+  document.getElementById('cc-q2').style.display = 'none';
+  document.getElementById('cc-q3').style.display = 'none';
+  document.getElementById('cc-prog-1').className = 'cc-prog-dot active';
+  document.getElementById('cc-prog-2').className = 'cc-prog-dot';
+  document.getElementById('cc-prog-3').className = 'cc-prog-dot';
+  document.querySelectorAll('.cc-option').forEach(o => o.classList.remove('selected'));
+}
+
+let ccAnswers = {};
+
+function ccSelectQ1(value) {
+  ccAnswers.time = value;
+  document.querySelectorAll('#cc-q1 .cc-option').forEach(o => o.classList.remove('selected'));
+  event.currentTarget.classList.add('selected');
+  setTimeout(() => {
+    document.getElementById('cc-q1').style.display = 'none';
+    document.getElementById('cc-q2').style.display = 'block';
+    document.getElementById('cc-prog-1').className = 'cc-prog-dot done';
+    document.getElementById('cc-prog-2').className = 'cc-prog-dot active';
+  }, 300);
+}
+
+function ccSelectQ2(value) {
+  ccAnswers.mood = value;
+  document.querySelectorAll('#cc-q2 .cc-option').forEach(o => o.classList.remove('selected'));
+  event.currentTarget.classList.add('selected');
+  setTimeout(() => {
+    document.getElementById('cc-q2').style.display = 'none';
+    document.getElementById('cc-q3').style.display = 'block';
+    document.getElementById('cc-prog-2').className = 'cc-prog-dot done';
+    document.getElementById('cc-prog-3').className = 'cc-prog-dot active';
+  }, 300);
+}
+
+function ccSelectQ3(value) {
+  ccAnswers.social = value;
+  event.currentTarget.classList.add('selected');
+  setTimeout(() => {
+    document.getElementById('cc-prog-3').className = 'cc-prog-dot done';
+    closeEmberPanel();
+    // Populate selections so revealAnswer() reads correctly
+    selections.time   = ccAnswers.time;
+    selections.mood   = ccAnswers.mood;
+    selections.social = ccAnswers.social;
+    goTo(3);
+  }, 400);
+}
+
+// ===== STREAK =====
+let demoStreak = 1;
+
+function renderStreak(count) {
+  const streakText = document.getElementById('streak-text');
+  const streakDots = document.getElementById('streak-dots');
+  if (!streakText || !streakDots) return;
+  const c = Math.min(count, 7);
+  streakText.textContent = `Night ${c}`;
+  streakDots.innerHTML = '';
+  for (let i = 1; i <= 7; i++) {
+    const dot = document.createElement('div');
+    dot.className = 'streak-dot';
+    if (i < c) dot.classList.add('filled');
+    else if (i === c) dot.classList.add('today');
+    streakDots.appendChild(dot);
+  }
+}
+
+function advanceDemoStreak() {
+  demoStreak = demoStreak >= 7 ? 1 : demoStreak + 1;
+  renderStreak(demoStreak);
+}
+
+renderStreak(1);
+
+function updateClock() {
+  const now = new Date();
+  let h = now.getHours();
+  const m = String(now.getMinutes()).padStart(2,'0');
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  document.getElementById('live-clock').textContent = `${h}:${m} ${ampm}`;
+}
+updateClock();
+setInterval(updateClock, 30000);
+
+// ===================================================
+
+// ===== LIBRARY COVER IMAGES =====
+async function loadLibraryCover(artEl) {
+  const gameName = artEl.dataset.game;
+  if (!gameName) return;
+  const img = artEl.querySelector('img');
+  const shimmer = artEl.querySelector('.card-shimmer');
+  if (!img) return;
+
+  if (RAWG_KEY && RAWG_KEY !== 'YOUR_RAWG_API_KEY') {
+    try {
+      const q = encodeURIComponent(gameName);
+      const res = await fetch(`https://api.rawg.io/api/games?search=${q}&page_size=1&key=${RAWG_KEY}`);
+      const data = await res.json();
+      const url = data.results?.[0]?.background_image;
+      if (url) {
+        img.src = url;
+        img.onload = () => { img.classList.add('loaded'); if (shimmer) shimmer.style.display='none'; };
+        img.onerror = () => { if (shimmer) shimmer.style.display='none'; };
+        return;
+      }
+    } catch(e) {}
+  }
+
+  const staticCovers = {
+    'Elden Ring':             'https://cdn.cloudflare.steamstatic.com/steam/apps/1245620/library_600x900.jpg',
+    'Cyberpunk 2077':         'https://cdn.cloudflare.steamstatic.com/steam/apps/1091500/library_600x900.jpg',
+    'Stardew Valley':         'https://cdn.cloudflare.steamstatic.com/steam/apps/413150/library_600x900.jpg',
+    'God of War':             'https://cdn.cloudflare.steamstatic.com/steam/apps/1593500/library_600x900.jpg',
+    'Red Dead Redemption 2':  'https://cdn.cloudflare.steamstatic.com/steam/apps/1174180/library_600x900.jpg',
+    'Disco Elysium':          'https://cdn.cloudflare.steamstatic.com/steam/apps/632470/library_600x900.jpg',
+    'Journey 2012':           'https://cdn.cloudflare.steamstatic.com/steam/apps/638230/library_600x900.jpg',
+    'The Last of Us Part I':  'https://cdn.cloudflare.steamstatic.com/steam/apps/1888930/library_600x900.jpg',
+    'Spider-Man':             'https://cdn.cloudflare.steamstatic.com/steam/apps/1817070/library_600x900.jpg',
+    'Hollow Knight':          'https://cdn.cloudflare.steamstatic.com/steam/apps/367520/library_600x900.jpg',
+  };
+
+  const url = staticCovers[gameName];
+  if (url) {
+    img.src = url;
+    img.onload = () => { img.classList.add('loaded'); if (shimmer) shimmer.style.display='none'; };
+    img.onerror = () => { if (shimmer) shimmer.style.display='none'; };
+  } else {
+    if (shimmer) shimmer.style.display='none';
+  }
+}
+
+function loadAllLibraryCovers() {
+  document.querySelectorAll('.game-card-art[data-game]').forEach(el => loadLibraryCover(el));
+}
+
+setTimeout(loadAllLibraryCovers, 300);
+
+// PS5 GAMEPAD API NAVIGATION
+// D-pad up/down = move focus between options
+// X button (index 0) = select focused option
+// Circle button (index 1) = go back
+// Cross/Square/Triangle for screen nav (indices 2,3)
+// ===================================================
+
+let gpFocusIndex = 0;        // which option is focused
+let gpCurrentQ   = 1;        // which question panel is active (1,2,3)
+let gpPanelOpen  = false;    // is ember panel open
+let gpLastButtons = [];      // previous button states for edge detection
+let gpConnected   = false;
+let gpRAF         = null;
+
+// PS5 DualSense button mapping (standard gamepad API)
+const BTN_CROSS    = 0;   // X — select
+const BTN_CIRCLE   = 1;   // O — back / close
+const BTN_SQUARE   = 2;   // □
+const BTN_TRIANGLE = 3;   // △
+const BTN_DPAD_UP    = 12;
+const BTN_DPAD_DOWN  = 13;
+const BTN_DPAD_LEFT  = 14;
+const BTN_DPAD_RIGHT = 15;
+const BTN_PS         = 16; // PS button — open Ember panel
+
+// Focus ring CSS — inject once
+const focusStyle = document.createElement('style');
+focusStyle.textContent = `
+  .cc-option.gp-focus {
+    border-color: rgba(255,255,255,0.8) !important;
+    background: rgba(255,255,255,0.08) !important;
+    box-shadow: 0 0 0 2px rgba(255,255,255,0.4), 0 0 20px rgba(245,166,35,0.2) !important;
+    transform: scale(1.02);
+  }
+  .gamepad-indicator {
+    position: fixed;
+    bottom: 48px;
+    right: 20px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(14,14,22,0.9);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 16px;
+    padding: 5px 10px;
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: rgba(255,255,255,0.3);
+    z-index: 9999;
+    transition: all 0.3s;
+  }
+  .gamepad-indicator.connected {
+    border-color: rgba(52,211,153,0.4);
+    color: #34d399;
+  }
+  .gp-dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .gp-hint {
+    position: fixed;
+    bottom: 48px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 16px;
+    z-index: 9999;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+  }
+  .gp-hint.visible { opacity: 1; }
+  .gp-btn-hint {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: rgba(255,255,255,0.3);
+    text-transform: uppercase;
+  }
+  .gp-btn-icon {
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+  }
+`;
+document.head.appendChild(focusStyle);
+
+// Gamepad indicator widget
+const gpIndicator = document.createElement('div');
+gpIndicator.className = 'gamepad-indicator';
+gpIndicator.innerHTML = '<div class="gp-dot"></div><span>CONTROLLER</span>';
+document.body.appendChild(gpIndicator);
+
+// Button hints
+const gpHint = document.createElement('div');
+gpHint.className = 'gp-hint';
+gpHint.innerHTML = `
+  <div class="gp-btn-hint"><div class="gp-btn-icon">↕</div> Navigate</div>
+  <div class="gp-btn-hint"><div class="gp-btn-icon" style="color:#4d9fff">✕</div> Select</div>
+  <div class="gp-btn-hint"><div class="gp-btn-icon" style="color:#e74c3c">○</div> Back</div>
+`;
+document.body.appendChild(gpHint);
+
+// Gamepad connected/disconnected events
+window.addEventListener('gamepadconnected', (e) => {
+  console.log('Gamepad connected:', e.gamepad.id);
+  gpConnected = true;
+  gpIndicator.classList.add('connected');
+  gpIndicator.querySelector('span').textContent = 'DUALSENSE';
+  gpHint.classList.add('visible');
+  startGamepadLoop();
+});
+
+window.addEventListener('gamepaddisconnected', () => {
+  gpConnected = false;
+  gpIndicator.classList.remove('connected');
+  gpIndicator.querySelector('span').textContent = 'CONTROLLER';
+  gpHint.classList.remove('visible');
+  if (gpRAF) cancelAnimationFrame(gpRAF);
+});
+
+function startGamepadLoop() {
+  function loop() {
+    pollGamepad();
+    gpRAF = requestAnimationFrame(loop);
+  }
+  gpRAF = requestAnimationFrame(loop);
+}
+
+function pollGamepad() {
+  const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gp = Array.from(gamepads).find(g => g);
+  if (!gp) return;
+
+  const buttons = gp.buttons.map(b => b.pressed);
+
+  // Edge detection — only fire on button press not hold
+  const pressed = (idx) => buttons[idx] && !gpLastButtons[idx];
+
+  // PS button — open Ember panel from library screen
+  if (pressed(BTN_PS) && currentScreen === 1) {
+    openEmberPanel();
+    gpPanelOpen = true;
+    gpFocusIndex = 0;
+    gpCurrentQ = 1;
+    setGPFocus();
+  }
+
+  if (gpPanelOpen) {
+    const opts = getActiveOptions();
+
+    // D-pad down
+    if (pressed(BTN_DPAD_DOWN)) {
+      gpFocusIndex = Math.min(gpFocusIndex + 1, opts.length - 1);
+      setGPFocus();
+    }
+
+    // D-pad up
+    if (pressed(BTN_DPAD_UP)) {
+      gpFocusIndex = Math.max(gpFocusIndex - 1, 0);
+      setGPFocus();
+    }
+
+    // X button — select
+    if (pressed(BTN_CROSS)) {
+      const focused = opts[gpFocusIndex];
+      if (focused) {
+        focused.click();
+        gpFocusIndex = 0;
+        // Advance question tracker
+        if (gpCurrentQ < 3) gpCurrentQ++;
+        setTimeout(setGPFocus, 350);
+      }
+    }
+
+    // Circle — back / close panel
+    if (pressed(BTN_CIRCLE)) {
+      if (gpCurrentQ > 1) {
+        gpCurrentQ--;
+        // Go back one question
+        const prev = gpCurrentQ;
+        document.getElementById(`cc-q${prev + 1}`).style.display = 'none';
+        document.getElementById(`cc-q${prev}`).style.display = 'block';
+        document.getElementById(`cc-prog-${prev}`).className = 'cc-prog-dot active';
+        document.getElementById(`cc-prog-${prev + 1}`).className = 'cc-prog-dot';
+        gpFocusIndex = 0;
+        setTimeout(setGPFocus, 50);
+      } else {
+        closeEmberPanel();
+        gpPanelOpen = false;
+        clearGPFocus();
+      }
+    }
+  }
+
+  // Screen navigation when panel closed
+  if (!gpPanelOpen) {
+    if (pressed(BTN_DPAD_RIGHT) && currentScreen < 3) goTo(currentScreen + 1);
+    if (pressed(BTN_DPAD_LEFT)  && currentScreen > 1) goTo(currentScreen - 1);
+  }
+
+  gpLastButtons = buttons;
+}
+
+function getActiveOptions() {
+  const qEl = document.getElementById(`cc-q${gpCurrentQ}`);
+  if (!qEl) return [];
+  return Array.from(qEl.querySelectorAll('.cc-option'));
+}
+
+function setGPFocus() {
+  clearGPFocus();
+  const opts = getActiveOptions();
+  if (opts[gpFocusIndex]) {
+    opts[gpFocusIndex].classList.add('gp-focus');
+    opts[gpFocusIndex].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}
+
+function clearGPFocus() {
+  document.querySelectorAll('.cc-option.gp-focus').forEach(o => o.classList.remove('gp-focus'));
+}
+
+// Reset gamepad state when panel opens/closes
+const origOpen  = openEmberPanel;
+const origClose = closeEmberPanel;
+
+openEmberPanel = function() {
+  origOpen();
+  gpPanelOpen = true;
+  gpFocusIndex = 0;
+  gpCurrentQ = 1;
+  setTimeout(setGPFocus, 100);
+};
+
+closeEmberPanel = function() {
+  origClose();
+  gpPanelOpen = false;
+  clearGPFocus();
+};
+
+// ===== PS5 LAUNCH SCREEN =====
+function launchGame() {
+  const gameName = document.getElementById('answer-game').textContent;
+  const currentGame = getGame();
+
+  // Build launch screen
+  const ls = document.getElementById('launch-screen');
+  document.getElementById('launch-game-name').textContent = gameName;
+  document.getElementById('launch-progress-fill').style.width = '0%';
+  document.getElementById('launch-progress-pct').textContent = '0%';
+
+  // Set background art colour based on game
+  const artEl = document.getElementById('launch-art-bg');
+  artEl.style.background = currentGame.bg || 'linear-gradient(135deg, #1a1a2a, #0a0a15)';
+  artEl.classList.remove('show');
+
+  // Show screen
+  ls.classList.add('visible');
+
+  // Sequence
+  setTimeout(() => { artEl.classList.add('show'); }, 400);
+
+  // Animate progress bar
+  let pct = 0;
+  const interval = setInterval(() => {
+    // Realistic PS5 loading — fast at first, slows near end
+    if (pct < 60) pct += Math.random() * 4 + 2;
+    else if (pct < 85) pct += Math.random() * 1.5 + 0.5;
+    else if (pct < 98) pct += Math.random() * 0.4 + 0.1;
+    else { pct = 100; clearInterval(interval); showGameReady(); }
+
+    pct = Math.min(pct, 99);
+    document.getElementById('launch-progress-fill').style.width = pct + '%';
+    document.getElementById('launch-progress-pct').textContent = Math.floor(pct) + '%';
+  }, 80);
+}
+
+function showGameReady() {
+  document.getElementById('launch-progress-fill').style.width = '100%';
+  document.getElementById('launch-progress-pct').textContent = '100%';
+
+  setTimeout(() => {
+    // Fade to black then show "Press X to continue"
+    const ls = document.getElementById('launch-screen');
+    ls.style.transition = 'opacity 1.5s ease';
+
+    // Show ready state
+    document.getElementById('launch-loading-state').style.display = 'none';
+    document.getElementById('launch-ready-state').style.display = 'flex';
+  }, 600);
+}
+
+function dismissLaunch() {
+  const ls = document.getElementById('launch-screen');
+  ls.style.opacity = '0';
+  setTimeout(() => {
+    ls.classList.remove('visible');
+    ls.style.opacity = '';
+    ls.style.transition = '';
+    document.getElementById('launch-loading-state').style.display = 'flex';
+    document.getElementById('launch-ready-state').style.display = 'none';
+  }, 800);
+}
+</script>
+
+<!-- PS5 LAUNCH SCREEN OVERLAY -->
+<div id="launch-screen">
+  <div class="launch-bg"></div>
+  <div class="launch-game-art" id="launch-art-bg"></div>
+  <div class="launch-vignette"></div>
+
+  <div class="launch-content">
+    <div class="launch-ps-mark">PlayStation</div>
+    <div class="launch-label">Now Loading</div>
+    <div class="launch-game-title" id="launch-game-name">Elden Ring</div>
+
+    <!-- Loading state -->
+    <div id="launch-loading-state" style="display:flex;flex-direction:column;align-items:center;gap:12px">
+      <div class="launch-progress-wrap">
+        <div class="launch-progress-track">
+          <div class="launch-progress-fill" id="launch-progress-fill"></div>
+        </div>
+        <div class="launch-progress-text" id="launch-progress-pct">0%</div>
+      </div>
+      <div class="launch-controller-hint">
+        <div class="launch-btn-circle">○</div>
+        <div class="launch-hint-text">Cancel</div>
+      </div>
+    </div>
+
+    <!-- Ready state — shown after loading completes -->
+    <div id="launch-ready-state" style="display:none;flex-direction:column;align-items:center;gap:20px;animation:launchFadeIn 0.8s ease both">
+      <div style="font-family:'Syne',sans-serif;font-size:11px;letter-spacing:4px;color:rgba(255,255,255,0.4);text-transform:uppercase">Ready</div>
+      <div class="launch-controller-hint" style="animation:btnPulse 1.5s ease-in-out infinite">
+        <div class="launch-btn-circle" style="border-color:rgba(96,200,255,0.6);color:rgba(96,200,255,0.8);font-size:13px">✕</div>
+        <div class="launch-hint-text" style="color:rgba(255,255,255,0.4)">Press to continue</div>
+      </div>
+      <button onclick="dismissLaunch()" style="margin-top:8px;background:transparent;border:1px solid rgba(255,255,255,0.1);border-radius:6px;padding:8px 20px;color:rgba(255,255,255,0.25);font-family:'Syne',sans-serif;font-size:10px;letter-spacing:3px;text-transform:uppercase;cursor:pointer;">
+        Return to Ember
+      </button>
+    </div>
+  </div>
+
+  <!-- Ember watermark -->
+  <div class="launch-ember-mark">
+    <div class="launch-ember-icon">🔥</div>
+    <div class="launch-ember-text">Ember · Recommended this</div>
+  </div>
+</div>
+
+</body>
+</html>
